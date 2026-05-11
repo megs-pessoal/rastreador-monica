@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Rastreador">
+    <title>Rastreador de Tempo</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; background: #f3f4f6; padding: 16px 0 80px; }
+        .container { max-width: 600px; margin: 0 auto; padding: 0 16px; }
+        h1 { font-size: 32px; font-weight: 700; color: #1f2937; margin-bottom: 8px; }
+        .subtitle { font-size: 14px; color: #6b7280; margin-bottom: 24px; }
+        .date-nav { display: flex; justify-content: space-between; align-items: center; background: white; padding: 16px; border-radius: 12px; border: 1px solid #e5e7eb; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .date-nav button { background: none; border: none; padding: 8px; font-size: 20px; cursor: pointer; }
+        .date-info { text-align: center; }
+        .date-info small { display: block; font-size: 12px; color: #6b7280; text-transform: uppercase; margin-bottom: 4px; }
+        .date-info strong { display: block; font-size: 18px; color: #1f2937; text-transform: capitalize; }
+        .categories { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
+        .category-btn { padding: 16px; border: 2px solid #dbeafe; border-radius: 8px; background: #eff6ff; font-weight: 600; font-size: 13px; cursor: pointer; transition: all 0.2s; }
+        .category-btn:active { transform: scale(0.95); }
+        .category-btn:hover { box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .custom-btn { grid-column: 1/-1; border-style: dashed; color: #4b5563; }
+        textarea { width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 8px; font-family: inherit; font-size: 14px; resize: vertical; margin-bottom: 24px; }
+        .entries { margin-bottom: 24px; }
+        .entry { background: white; padding: 12px 16px; border: 1px solid #e5e7eb; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; }
+        .entry-time { font-weight: 700; color: #1f2937; min-width: 45px; }
+        .entry-label { font-weight: 500; color: #1f2937; margin-left: 12px; flex: 1; }
+        .entry-delete { background: none; border: none; color: #ef4444; cursor: pointer; font-size: 16px; }
+        .summary { background: white; padding: 16px; border-radius: 12px; border: 1px solid #e5e7eb; margin-bottom: 24px; }
+        .summary-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .summary-bar { flex: 1; height: 8px; background: #e5e7eb; border-radius: 4px; margin: 0 12px; overflow: hidden; }
+        .summary-fill { height: 100%; background: #4b5563; }
+        .sync-btn { width: 100%; padding: 16px; background: #16a34a; color: white; border: none; border-radius: 8px; font-weight: 600; font-size: 16px; cursor: pointer; margin-bottom: 8px; }
+        .sync-btn:hover { background: #15803d; }
+        .empty { background: white; padding: 32px 16px; text-align: center; border-radius: 12px; border: 1px solid #e5e7eb; color: #6b7280; margin-bottom: 24px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Rastreador de Tempo</h1>
+        <p class="subtitle">Desafio Goggins: Sua semana real em foco</p>
+
+        <div class="date-nav">
+            <button onclick="mudarData(-1)">◀</button>
+            <div class="date-info">
+                <small id="dateTipo">Hoje</small>
+                <strong id="dateFormatted"></strong>
+            </div>
+            <button onclick="mudarData(1)">▶</button>
+        </div>
+
+        <div class="categories" id="categorias"></div>
+
+        <textarea id="notas" placeholder="Observações (procrastinação, cansaço, detalhes)..."></textarea>
+
+        <div id="entries" class="entries"></div>
+
+        <div id="summary" class="summary hidden"></div>
+
+        <button class="sync-btn" onclick="sincronizar()">☁️ Sincronizar com Google Sheets</button>
+        <a href="https://docs.google.com/spreadsheets/d/13GdGpAlHom1xMPrAzGHfoSrmjKAv4ahORyrawhd27Bo" target="_blank" style="display: block; text-align: center; padding: 12px; background: #4b5563; color: white; border-radius: 8px; text-decoration: none; font-weight: 600;">📊 Ver Google Sheets</a>
+    </div>
+
+    <script>
+        const categorias = [
+            { id: 'trabalho', label: '💼 Trabalho UCCI' },
+            { id: 'estudo', label: '📚 Estudo' },
+            { id: 'academia', label: '🏋️ Academia' },
+            { id: 'dormir', label: '😴 Dormir' },
+            { id: 'arrumacao', label: '🛁 Arrumação/Rotina' },
+            { id: 'bilu', label: '🐕 Passeio Bilu' },
+            { id: 'alimentacao', label: '🥗 Alimentação' },
+            { id: 'domestico', label: '🏠 Doméstico' },
+            { id: 'lazer', label: '📱 Lazer/Distração' },
+            { id: 'descanso', label: '☕ Descanso' },
+        ];
+
+        let dataSelecionada = new Date().toISOString().split('T')[0];
+
+        function renderizar() {
+            renderarData();
+            renderarCategorias();
+            renderarEntries();
+            renderarSummary();
+        }
+
+        function renderarData() {
+            const hoje = new Date().toISOString().split('T')[0];
+            document.getElementById('dateTipo').textContent = dataSelecionada === hoje ? 'Hoje' : 'Selecionado';
+            
+            const date = new Date(dataSelecionada + 'T00:00:00');
+            const formatter = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+            document.getElementById('dateFormatted').textContent = formatter.format(date);
+        }
+
+        function renderarCategorias() {
+            const html = categorias.map(cat => 
+                `<button class="category-btn" onclick="adicionarEntry('${cat.id}', '${cat.label}')">${cat.label}</button>`
+            ).join('') + '<button class="category-btn custom-btn" onclick="abrirCustom()">➕ Atividade Customizada</button>';
+            document.getElementById('categorias').innerHTML = html;
+        }
+
+        function renderarEntries() {
+            const entries = JSON.parse(localStorage.getItem(`entries-${dataSelecionada}`) || '[]');
+            const container = document.getElementById('entries');
+            
+            if (entries.length === 0) {
+                container.innerHTML = '<div class="empty">Nenhum registro ainda. Comece a rastrear!</div>';
+                return;
+            }
+
+            const html = entries.map(e => 
+                `<div class="entry">
+                    <span class="entry-time">${e.time}</span>
+                    <div style="flex: 1;">
+                        <span class="entry-label">${e.label}</span>
+                        ${e.notas ? `<div style="font-size: 12px; color: #6b7280; margin-top: 4px; font-style: italic;">"${e.notas}"</div>` : ''}
+                    </div>
+                    <button class="entry-delete" onclick="deletarEntry(${e.id})">🗑️</button>
+                </div>`
+            ).join('');
+            container.innerHTML = html;
+        }
+
+        function renderarSummary() {
+            const entries = JSON.parse(localStorage.getItem(`entries-${dataSelecionada}`) || '[]');
+            if (entries.length === 0) {
+                document.getElementById('summary').classList.add('hidden');
+                return;
+            }
+
+            const summary = {};
+            entries.forEach(e => {
+                summary[e.label] = (summary[e.label] || 0) + 1;
+            });
+
+            const sorted = Object.entries(summary).sort((a, b) => b[1] - a[1]);
+            const html = sorted.map(([label, count]) => {
+                const percent = (count / entries.length) * 100;
+                return `<div class="summary-item">
+                    <span style="font-size: 13px; color: #4b5563;">${label}</span>
+                    <div class="summary-bar"><div class="summary-fill" style="width: ${percent}%"></div></div>
+                    <span style="font-weight: 600; color: #1f2937; min-width: 20px; text-align: right;">${count}</span>
+                </div>`;
+            }).join('');
+            
+            document.getElementById('summary').innerHTML = html;
+            document.getElementById('summary').classList.remove('hidden');
+        }
+
+        function adicionarEntry(catId, catLabel) {
+            const notas = document.getElementById('notas').value;
+            const now = new Date();
+            const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            
+            const entries = JSON.parse(localStorage.getItem(`entries-${dataSelecionada}`) || '[]');
+            entries.push({ id: Date.now(), time, label: catLabel, notas, catId });
+            localStorage.setItem(`entries-${dataSelecionada}`, JSON.stringify(entries));
+            
+            document.getElementById('notas').value = '';
+            renderizar();
+        }
+
+        function abrirCustom() {
+            const atividade = prompt('Digite a atividade customizada:');
+            if (atividade && atividade.trim()) {
+                adicionarEntry('custom', `✨ ${atividade}`);
+            }
+        }
+
+        function deletarEntry(id) {
+            const entries = JSON.parse(localStorage.getItem(`entries-${dataSelecionada}`) || '[]');
+            const filtered = entries.filter(e => e.id !== id);
+            localStorage.setItem(`entries-${dataSelecionada}`, JSON.stringify(filtered));
+            renderizar();
+        }
+
+        function mudarData(dias) {
+            const date = new Date(dataSelecionada);
+            date.setDate(date.getDate() + dias);
+            dataSelecionada = date.toISOString().split('T')[0];
+            renderizar();
+        }
+
+        function sincronizar() {
+            const allData = {};
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (key.startsWith('entries-')) {
+                    allData[key.replace('entries-', '')] = JSON.parse(localStorage.getItem(key));
+                }
+            }
+
+            let csv = 'Data,Hora,Atividade,Observações\n';
+            Object.entries(allData).sort().forEach(([date, entries]) => {
+                entries.forEach(e => {
+                    const ativ = e.label.replace(/"/g, '""');
+                    const notas = (e.notas || '').replace(/"/g, '""');
+                    csv += `${date},"${e.time}","${ativ}","${notas}"\n`;
+                });
+            });
+
+            navigator.clipboard.writeText(csv).then(() => {
+                alert('✅ Dados copiados! Abra sua Google Sheets e cole (Ctrl+V)');
+                window.open('https://docs.google.com/spreadsheets/d/13GdGpAlHom1xMPrAzGHfoSrmjKAv4ahORyrawhd27Bo', '_blank');
+            }).catch(() => alert('Erro ao copiar. Tente novamente.'));
+        }
+
+        renderizar();
+    </script>
+</body>
+</html>
